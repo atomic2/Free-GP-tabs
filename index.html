@@ -30,7 +30,13 @@
             flex-shrink: 0;
         }
         
-        button, input, select { padding: 8px 12px; border-radius: 4px; border: none; font-size: 14px; font-weight: bold; }
+        button, input, select { 
+            padding: 8px 12px; 
+            border-radius: 4px; 
+            border: none; 
+            font-size: 14px; 
+            font-weight: bold; 
+        }
         
         /* Default Button Styling */
         button { background: #F25C19; color: white; cursor: pointer; transition: background 0.2s; }
@@ -42,7 +48,7 @@
 
         input[type="file"], select { background: #1e4552; color: white; cursor: pointer; outline: none; }
         
-        .speed-control, .pitch-control { 
+        .speed-control, .pitch-control, .search-control { 
             display: flex; 
             align-items: center; 
             gap: 8px; 
@@ -66,6 +72,32 @@
         .pitch-control select {
             padding: 5px 8px;
             background: #142b35;
+        }
+
+        /* Ultimate Guitar Toolbar Search */
+        .search-control input[type="text"] {
+            background: #142b35;
+            color: #fff;
+            padding: 5px 10px;
+            width: 190px;
+            font-weight: normal;
+            outline: none;
+        }
+
+        .search-control input[type="text"]::placeholder {
+            color: #8fb3c4;
+        }
+
+        .search-control button {
+            padding: 5px 10px;
+            background: #1e3a47;
+            color: #ffd166;
+            border: 1px solid #ffd166;
+        }
+
+        .search-control button:hover {
+            background: #ffd166;
+            color: #181816;
         }
 
         #status { margin-bottom: 10px; font-size: 14px; color: #b0c4de; font-weight: bold; flex-shrink: 0; }
@@ -122,6 +154,45 @@
             letter-spacing: 0.4px;
             backdrop-filter: blur(4px);
         }
+
+        /* Full-Window Drag & Drop Overlay */
+        #dropOverlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(24, 24, 22, 0.86);
+            border: 4px dashed #F25C19;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            pointer-events: none;
+            backdrop-filter: blur(3px);
+        }
+
+        #dropOverlay.active {
+            display: flex;
+        }
+
+        .drop-box {
+            background: #28596A;
+            padding: 28px 40px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .drop-box h2 {
+            margin: 0 0 8px 0;
+            font-size: 22px;
+            color: #ffd166;
+        }
+
+        .drop-box p {
+            margin: 0;
+            font-size: 14px;
+            color: #e0eef5;
+        }
         
         #alphaTab { color: black; }
 
@@ -153,6 +224,12 @@
             <select id="pitchSelect" title="Transpose playback pitch in semitones"></select>
             <button id="pitchUpBtn" title="Up 1 semitone">+</button>
         </div>
+
+        <!-- Ultimate Guitar Search Box -->
+        <div class="search-control">
+            <input type="text" id="ugSearchInput" placeholder="Get your tabs here..." title="Type a song or artist and press Enter">
+            <button id="ugSearchBtn" title="Search Ultimate Guitar for Guitar Pro tabs">🔍 UG</button>
+        </div>
         
         <span style="font-weight: bold;">Load Tab:</span>
         <input type="file" id="fileInput" accept=".gp3,.gp4,.gp5,.gpx,.gp,.xml,.mxl">
@@ -169,10 +246,18 @@
         <!-- Empty-state cover image -->
         <div id="coverState">
             <img src="Cover%20image.jpg" alt="Guitar Studio Cover">
-            <div class="cover-caption">Select a Guitar Pro or MusicXML file above to load the tab</div>
+            <div class="cover-caption">Select or drag &amp; drop a Guitar Pro or MusicXML file to load the tab</div>
         </div>
 
         <div id="alphaTab"></div>
+    </div>
+
+    <!-- Drag & Drop Visual Overlay -->
+    <div id="dropOverlay">
+        <div class="drop-box">
+            <h2>🎸 Drop Tab File to Load</h2>
+            <p>Supports .gp, .gp3, .gp4, .gp5, .gpx, .xml, .mxl</p>
+        </div>
     </div>
 
     <script>
@@ -184,11 +269,88 @@
         const pitchSelect = document.querySelector('#pitchSelect');
         const pitchDownBtn = document.querySelector('#pitchDownBtn');
         const pitchUpBtn = document.querySelector('#pitchUpBtn');
+        const speedSlider = document.querySelector('#speedSlider');
+        const speedValue = document.querySelector('#speedValue');
+        const ugSearchInput = document.querySelector('#ugSearchInput');
+        const ugSearchBtn = document.querySelector('#ugSearchBtn');
+        const dropOverlay = document.querySelector('#dropOverlay');
         const element = document.querySelector('#alphaTab');
         const viewport = document.querySelector('#viewport');
         const coverState = document.querySelector('#coverState');
 
+        const ALLOWED_EXTENSIONS = ['.gp3', '.gp4', '.gp5', '.gpx', '.gp', '.xml', '.mxl'];
+        const STATE_KEY = 'webTabPlayerState';
+        const DB_NAME = 'WebTabPlayerDB';
+        const STORE_NAME = 'tabs';
+
         let isMuted = false;
+        let isRestoring = false;
+        let pendingRestoredState = null;
+
+        // --- Persistence Helpers (IndexedDB for file + localStorage for settings) ---
+        function openTabDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME);
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function saveTabToDB(name, uint8Data) {
+            try {
+                const db = await openTabDB();
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).put({ name, data: uint8Data }, 'lastTab');
+            } catch (err) {
+                console.warn('Could not save tab to IndexedDB:', err);
+            }
+        }
+
+        async function loadTabFromDB() {
+            try {
+                const db = await openTabDB();
+                return await new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const req = tx.objectStore(STORE_NAME).get('lastTab');
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (err) {
+                console.warn('Could not load tab from IndexedDB:', err);
+                return null;
+            }
+        }
+
+        function saveState() {
+            if (isRestoring) return;
+            const state = {
+                speed: parseInt(speedSlider.value, 10) || 100,
+                pitch: parseInt(pitchSelect.value, 10) || 0,
+                trackIndex: parseInt(trackSelect.value, 10) || 0,
+                isLooping: Boolean(api.isLooping),
+                isMuted: Boolean(isMuted)
+            };
+            try {
+                localStorage.setItem(STATE_KEY, JSON.stringify(state));
+            } catch (err) {
+                console.warn('Could not save settings:', err);
+            }
+        }
+
+        function getSavedState() {
+            try {
+                const raw = localStorage.getItem(STATE_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch {
+                return null;
+            }
+        }
 
         // Populate Semitone Pitch Dropdown (-12 to +12)
         const pitchLabels = {
@@ -228,23 +390,97 @@
             }
         });
 
+        // Shared Tab File Loader (used by both File Input and Drag & Drop)
+        function loadTabFile(file) {
+            if (!file) return;
+            const fileName = file.name || '';
+            const lowerName = fileName.toLowerCase();
+            const isValid = ALLOWED_EXTENSIONS.some(ext => lowerName.endsWith(ext));
+
+            if (!isValid) {
+                statusDiv.innerText = `⚠️ Unsupported file "${fileName}". Drop a Guitar Pro (.gp/.gp5/.gpx) or MusicXML (.xml/.mxl) file.`;
+                return;
+            }
+
+            isRestoring = false;
+            pendingRestoredState = null;
+            statusDiv.innerText = `Reading "${fileName}"...`;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const data = new Uint8Array(event.target.result);
+                saveTabToDB(fileName, data);
+                api.load(data);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Ultimate Guitar Search Logic
+        function searchUltimateGuitar() {
+            const query = ugSearchInput.value.trim();
+            const url = query
+                ? `https://www.ultimate-guitar.com/search.php?title=${encodeURIComponent(query)}&type=500`
+                : 'https://www.ultimate-guitar.com/explore?type[]=Guitar%20Pro';
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        ugSearchBtn.addEventListener('click', searchUltimateGuitar);
+        ugSearchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                searchUltimateGuitar();
+            }
+        });
+
+        // Drag & Drop File Loading (Whole Window)
+        let dragCounter = 0;
+
+        window.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            if (e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.includes('Files')) {
+                dropOverlay.classList.add('active');
+            }
+        });
+
+        window.addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+
+        window.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter <= 0) {
+                dragCounter = 0;
+                dropOverlay.classList.remove('active');
+            }
+        });
+
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dropOverlay.classList.remove('active');
+
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                loadTabFile(e.dataTransfer.files[0]);
+            }
+        });
+
         let pitchTimer = null;
 
         // Apply Semitone Pitch Shift cleanly (debounced + buffer flush)
-        function applyPitchShift(semitones) {
+        function applyPitchShift(semitones, immediate = false) {
             const clamped = Math.max(-12, Math.min(12, semitones));
             pitchSelect.value = clamped;
+            saveState();
 
             if (!api.score || !api.score.tracks) return;
 
             const label = clamped === 0
                 ? 'Original Pitch (0)'
                 : `${clamped > 0 ? '+' : ''}${clamped} semitone${Math.abs(clamped) === 1 ? '' : 's'}`;
-            statusDiv.innerText = `🎸 Pitch: ${label} (syncing audio...)`;
 
-            // Wait 250ms in case you're clicking +/- multiple times
-            clearTimeout(pitchTimer);
-            pitchTimer = setTimeout(() => {
+            const runShift = () => {
                 const wasPlaying = api.playerState === 1;
                 if (wasPlaying) api.pause();
 
@@ -254,13 +490,22 @@
                 );
 
                 api.changeTrackTranspositionPitch(pitchedTracks, clamped);
-                statusDiv.innerText = `🎸 Pitch shifted to: ${label}`;
+                if (!immediate) {
+                    statusDiv.innerText = `🎸 Pitch shifted to: ${label}`;
+                }
 
-                // Resume cleanly after the synth buffer resets
                 if (wasPlaying) {
                     setTimeout(() => api.play(), 100);
                 }
-            }, 250);
+            };
+
+            clearTimeout(pitchTimer);
+            if (immediate) {
+                runShift();
+            } else {
+                statusDiv.innerText = `🎸 Pitch: ${label} (syncing audio...)`;
+                pitchTimer = setTimeout(runShift, 250);
+            }
         }
 
         pitchSelect.addEventListener('change', (e) => {
@@ -276,37 +521,46 @@
         });
 
         // Loop Toggle Logic
-        loopBtn.addEventListener('click', () => {
-            api.isLooping = !api.isLooping;
-            if (api.isLooping) {
+        function updateLoopUI(looping) {
+            if (looping) {
                 loopBtn.classList.add('active-loop');
                 loopBtn.innerText = '🔁 Loop: ON';
-                statusDiv.innerText = 'Loop active! Click and drag on the sheet music to highlight a section to repeat.';
             } else {
                 loopBtn.classList.remove('active-loop');
                 loopBtn.innerText = '🔁 Loop: OFF';
             }
+        }
+
+        loopBtn.addEventListener('click', () => {
+            api.isLooping = !api.isLooping;
+            updateLoopUI(api.isLooping);
+            if (api.isLooping) {
+                statusDiv.innerText = 'Loop active! Click and drag on the sheet music to highlight a section to repeat.';
+            }
+            saveState();
         });
 
         // Mute Toggle Logic (Targets the currently rendered track)
-        muteBtn.addEventListener('click', () => {
-            if (!api.score) return;
-            isMuted = !isMuted;
-            
-            api.changeTrackMute(api.tracks, isMuted);
-            
-            if (isMuted) {
+        function updateMuteUI(muted) {
+            if (muted) {
                 muteBtn.classList.add('active-mute');
                 muteBtn.innerText = '🔇 Mute Screen: ON';
             } else {
                 muteBtn.classList.remove('active-mute');
                 muteBtn.innerText = '🔇 Mute Screen: OFF';
             }
+        }
+
+        muteBtn.addEventListener('click', () => {
+            if (!api.score) return;
+            isMuted = !isMuted;
+            api.changeTrackMute(api.tracks, isMuted);
+            updateMuteUI(isMuted);
+            saveState();
         });
 
-        // Track Extractor & Dropdown Logic + Hide Cover Image
+        // Track Extractor & Dropdown Logic + Hide Cover Image + Restore State
         api.scoreLoaded.on((score) => {
-            // Hide the cover image and switch viewport to white paper background
             coverState.style.display = 'none';
             viewport.classList.add('tab-loaded');
 
@@ -317,12 +571,49 @@
                 option.innerText = track.name || `Track ${index + 1}`;
                 trackSelect.appendChild(option);
             });
-            
-            // Reset mute & pitch state when a new file loads
-            isMuted = false;
-            muteBtn.classList.remove('active-mute');
-            muteBtn.innerText = '🔇 Mute Screen: OFF';
-            pitchSelect.value = 0;
+
+            if (isRestoring && pendingRestoredState) {
+                const s = pendingRestoredState;
+
+                // Restore selected track
+                const validIndex = (s.trackIndex >= 0 && s.trackIndex < score.tracks.length) ? s.trackIndex : 0;
+                trackSelect.value = validIndex;
+                if (validIndex !== 0) {
+                    api.renderTracks([score.tracks[validIndex]]);
+                }
+
+                // Restore speed & loop
+                const restoredSpeed = s.speed || 100;
+                speedSlider.value = restoredSpeed;
+                speedValue.innerText = restoredSpeed + '%';
+                api.playbackSpeed = restoredSpeed / 100;
+
+                api.isLooping = Boolean(s.isLooping);
+                updateLoopUI(api.isLooping);
+
+                // Restore pitch & mute
+                const restoredPitch = s.pitch || 0;
+                pitchSelect.value = restoredPitch;
+                if (restoredPitch !== 0) {
+                    applyPitchShift(restoredPitch, true);
+                }
+
+                isMuted = Boolean(s.isMuted);
+                updateMuteUI(isMuted);
+                if (isMuted) {
+                    api.changeTrackMute([score.tracks[validIndex]], true);
+                }
+
+                isRestoring = false;
+                pendingRestoredState = null;
+            } else {
+                // Fresh file loaded: reset mute & pitch state
+                isMuted = false;
+                updateMuteUI(false);
+                pitchSelect.value = 0;
+                trackSelect.value = 0;
+                saveState();
+            }
         });
 
         // Switch Tracks cleanly
@@ -332,10 +623,10 @@
             
             api.changeTrackMute(api.score.tracks, false);
             isMuted = false;
-            muteBtn.classList.remove('active-mute');
-            muteBtn.innerText = '🔇 Mute Screen: OFF';
+            updateMuteUI(false);
 
             api.renderTracks([trackToRender]);
+            saveState();
         });
 
         // Standard Playback Controls
@@ -351,7 +642,7 @@
 
         playBtn.addEventListener('click', () => { api.playPause(); });
 
-        // Spacebar shortcut for Play/Pause
+        // Spacebar shortcut for Play/Pause (ignored while typing in search box)
         window.addEventListener('keydown', (e) => {
             if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
                 e.preventDefault();
@@ -359,25 +650,29 @@
             }
         });
         
-        const speedSlider = document.querySelector('#speedSlider');
-        const speedValue = document.querySelector('#speedValue');
         speedSlider.addEventListener('input', (e) => {
             const percent = e.target.value;
             speedValue.innerText = percent + '%';
             api.playbackSpeed = percent / 100;
+            saveState();
         });
 
         document.querySelector('#fileInput').addEventListener('change', (e) => {
             if (e.target.files.length > 0) {
-                statusDiv.innerText = 'Reading file...';
-                const reader = new FileReader();
-                reader.onload = (event) => {
-                    const data = new Uint8Array(event.target.result);
-                    api.load(data);
-                };
-                reader.readAsArrayBuffer(e.target.files[0]);
+                loadTabFile(e.target.files[0]);
             }
         });
+
+        // --- Restore previous session on page load ---
+        (async function restoreSession() {
+            const savedTab = await loadTabFromDB();
+            if (savedTab && savedTab.data) {
+                isRestoring = true;
+                pendingRestoredState = getSavedState() || {};
+                statusDiv.innerText = `Restoring "${savedTab.name}"...`;
+                api.load(savedTab.data);
+            }
+        })();
     </script>
 </body>
 </html>
