@@ -1,497 +1,382 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Twisted League - Guitar Studio</title>
-    <!-- AlphaTab Engine -->
+    <meta charset="utf-8">
+    <title>Web Tab Player</title>
     <script src="https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/alphaTab.js"></script>
     <style>
-        body {
-            background-color: #1a1a1a;
-            color: #ffffff;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        body { 
+            font-family: sans-serif; 
+            background: #252522; 
+            color: #fff; 
             margin: 0;
             padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
             display: flex;
             flex-direction: column;
-            align-items: center;
+            overflow: hidden; 
         }
-
-        .controls-container {
-            position: sticky;
-            top: 10px;
-            z-index: 1000;
-            background: #2a2a2a;
-            padding: 15px;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
-            display: flex;
-            gap: 12px;
+        
+        .controls { 
+            background: #28596A; 
+            padding: 15px; 
+            border-radius: 8px; 
+            margin-bottom: 10px; 
+            display: flex; 
+            gap: 12px; 
             align-items: center;
-            margin-bottom: 10px;
-            width: 100%;
-            max-width: 1200px;
             flex-wrap: wrap;
-            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+        
+        button, input, select { padding: 8px 12px; border-radius: 4px; border: none; font-size: 14px; font-weight: bold; }
+        
+        /* Default Button Styling */
+        button { background: #F25C19; color: white; cursor: pointer; transition: background 0.2s; }
+        button:hover { background: #d95316; }
+        
+        /* Active State Classes for toggled buttons */
+        button.active-loop { background: #2E8B57 !important; } /* Green when looping */
+        button.active-mute { background: #B22222 !important; } /* Red when muted */
+
+        input[type="file"], select { background: #1e4552; color: white; cursor: pointer; outline: none; }
+        
+        .speed-control, .pitch-control { 
+            display: flex; 
+            align-items: center; 
+            gap: 8px; 
+            background: #1e3a47; 
+            padding: 5px 10px; 
+            border-radius: 4px; 
+            font-size: 14px; 
+            font-weight: bold; 
         }
 
-        button, select, input[type="file"]::file-selector-button {
-            background: #ff6b35;
-            color: white;
-            border: none;
-            padding: 10px 16px;
-            border-radius: 5px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        button:hover, select:hover, input[type="file"]::file-selector-button:hover {
-            background: #e55a2b;
-        }
-
-        select, input[type="file"] {
-            background: #333;
-            color: white;
-            border: 1px solid #444;
-            border-radius: 5px;
-            padding: 8px;
-        }
-
-        .loop-range-group {
-            color: white;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            background: #222;
-            padding: 6px 10px;
-            border-radius: 5px;
-            border: 1px solid #3a3a3a;
+        .pitch-control button {
+            padding: 4px 10px;
             font-size: 14px;
+            background: #28596A;
         }
 
-        .loop-range-group input[type="number"] {
-            width: 55px;
-            padding: 6px;
-            background: #333;
-            color: #fff;
-            border: 1px solid #444;
-            border-radius: 4px;
+        .pitch-control button:hover {
+            background: #F25C19;
         }
 
-        #speedSlider {
-            vertical-align: middle;
-            margin-left: 10px;
+        .pitch-control select {
+            padding: 5px 8px;
+            background: #142b35;
         }
 
-        /* Scale Studio Drawer Styles */
-        #editor-drawer {
-            display: none;
-            background: #222;
-            width: 100%;
-            max-width: 1200px;
+        #status { margin-bottom: 10px; font-size: 14px; color: #b0c4de; font-weight: bold; flex-shrink: 0; }
+
+        .viewport {
+            flex-grow: 1; 
+            overflow-y: auto; 
+            background: #181816; /* Dark background while cover image is visible */
             border-radius: 8px;
-            margin-bottom: 20px;
-            border: 1px solid #444;
+            padding: 20px;
+            position: relative;
+            display: flex;
             flex-direction: column;
-            box-sizing: border-box;
+            transition: background 0.25s ease;
         }
 
-        .editor-panel {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-            padding: 15px;
-            background: #1a1a1a;
-            border-bottom: 1px solid #333;
-            border-radius: 8px 8px 0 0;
-        }
-
-        .editor-info {
-            color: #888;
-            font-family: monospace;
-            font-size: 12px;
-        }
-
-        .editor-tools {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-
-        textarea {
-            width: 100%;
-            height: 150px;
-            background: #000;
-            color: #0f0;
-            font-family: 'Courier New', Courier, monospace;
-            border: none;
-            padding: 15px;
-            box-sizing: border-box;
-            resize: vertical;
-            border-radius: 0 0 8px 8px;
-        }
-
-        #status {
-            width: 100%;
-            max-width: 1200px;
-            color: #0f0;
-            font-family: monospace;
-            margin-bottom: 20px;
-            padding-left: 5px;
-            box-sizing: border-box;
-        }
-
-        #alphaTab {
+        /* Switch back to crisp white once a tab is loaded */
+        .viewport.tab-loaded {
             background: #ffffff;
-            width: 100%;
-            max-width: 1200px;
-            border-radius: 8px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
-            overflow: hidden;
-            min-height: 400px;
-            user-select: none;
+            display: block;
         }
 
-        /* Playback cursor & loop selection styling */
-        .at-cursor-bar {
-            background: rgba(255, 107, 53, 0.2);
+        /* Cover Image Empty State */
+        #coverState {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            border-radius: 6px;
         }
-        .at-cursor-beat {
-            background: rgba(255, 107, 53, 0.85);
-            width: 3px;
+
+        #coverState img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 6px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
         }
-        .at-highlight * {
-            fill: #ff6b35;
-            stroke: #ff6b35;
+
+        .cover-caption {
+            position: absolute;
+            bottom: 18px;
+            background: rgba(24, 24, 22, 0.82);
+            border: 1px solid rgba(242, 92, 25, 0.6);
+            color: #f0f0f0;
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            letter-spacing: 0.4px;
+            backdrop-filter: blur(4px);
         }
-        .at-selection div {
-            background: rgba(30, 144, 255, 0.25);
-        }
+        
+        #alphaTab { color: black; }
+
+        /* NATIVE ALPHATAB CURSORS */
+        .at-cursor-bar { background: rgba(255, 242, 0, 0.25); }
+        .at-cursor-beat { background: rgba(242, 92, 25, 0.85); width: 4px; }
+        
+        /* Selection Highlight Color for Looping */
+        .at-selection div { background: rgba(64, 150, 238, 0.2) !important; }
     </style>
 </head>
 <body>
-
-    <div class="controls-container">
+    <div class="controls">
         <button id="playBtn">⏯ Play</button>
-        <button id="loopBtn" style="background: #1E90FF;">🔁 Loop: OFF</button>
-
-        <div class="loop-range-group">
-            Bars:
-            <input type="number" id="loopStartBar" min="1" placeholder="1">
-            to
-            <input type="number" id="loopEndBar" min="1" placeholder="4">
-            <button id="setLoopRangeBtn" style="background: #1E90FF; padding: 6px 12px;">Set</button>
-            <button id="clearLoopRangeBtn" style="background: #555; padding: 6px 12px;">Clear</button>
+        
+        <!-- Loop & Mute Controls -->
+        <button id="loopBtn">🔁 Loop: OFF</button>
+        <button id="muteBtn">🔇 Mute Screen: OFF</button>
+        
+        <div class="speed-control">
+            <label for="speedSlider">Speed: <span id="speedValue">100%</span></label>
+            <input type="range" id="speedSlider" min="25" max="150" value="100" step="5">
         </div>
 
-        <button id="muteBtn" style="background: #ff4444;">🔇 Mute: OFF</button>
-        <button id="toggleStudioBtn" style="background: #2E8B57;">🎸 Open Scale Studio</button>
-
-        <div style="color: white; display: flex; align-items: center;">
-            Speed: <span id="speedLabel" style="margin-left:5px;">100%</span>
-            <input type="range" id="speedSlider" min="0.25" max="2.0" step="0.05" value="1.0">
+        <!-- Semitone Pitch Shift Control -->
+        <div class="pitch-control">
+            <span>Pitch:</span>
+            <button id="pitchDownBtn" title="Down 1 semitone">-</button>
+            <select id="pitchSelect" title="Transpose playback pitch in semitones"></select>
+            <button id="pitchUpBtn" title="Up 1 semitone">+</button>
         </div>
+        
+        <span style="font-weight: bold;">Load Tab:</span>
+        <input type="file" id="fileInput" accept=".gp3,.gp4,.gp5,.gpx,.gp,.xml,.mxl">
 
-        <input type="file" id="fileInput" accept=".gp3,.gp4,.gp5,.gpx,.gp,.xml,.mxl,.tex,.txt">
-        <select id="trackSelect"><option value="">Awaiting File...</option></select>
+        <span style="font-weight: bold; margin-left: 10px;">Track:</span>
+        <select id="trackSelect">
+            <option value="">Waiting for file...</option>
+        </select>
     </div>
 
-    <!-- Scale Studio Code Drawer -->
-    <div id="editor-drawer">
-        <div class="editor-panel">
-            <div class="editor-info">
-                AlphaTex Machine Logic: String 6 = Low E | Format = fret.string (e.g., 0.6 = Open Low E, 3.5 = C on A-string).<br>
-                Separate notes with spaces. Use | for bar lines. Add durations like .8 for eighth notes.
-            </div>
-            <div class="editor-tools">
-                <button id="saveFileBtn" style="background: #1E90FF;">💾 Save File</button>
-                <select id="templateSelect">
-                    <option value="">-- Load Framework Template --</option>
-                    <option value="e_major">E Major Scale (Open Position)</option>
-                    <option value="c_major">C Major Scale (5th String Root)</option>
-                    <option value="zakk_riff">Zakk Wylde Pinch Harmonic Riff</option>
-                </select>
-                <button id="renderTextBtn" style="background: #2E8B57;">Compile & Render</button>
-            </div>
+    <div id="status">System Status: Waiting for file...</div>
+    
+    <div class="viewport" id="viewport">
+        <!-- Empty-state cover image -->
+        <div id="coverState">
+            <img src="cover%20image.jpg" alt="Guitar Studio Cover">
+            <div class="cover-caption">Select a Guitar Pro or MusicXML file above to load the tab</div>
         </div>
-        <textarea id="alphaTexInput" placeholder="Enter AlphaTex code here..."></textarea>
-    </div>
 
-    <div id="status">> SYSTEM_READY: Awaiting data feed.</div>
-    <div id="alphaTab"></div>
+        <div id="alphaTab"></div>
+    </div>
 
     <script>
-        const element = document.querySelector('#alphaTab');
         const statusDiv = document.querySelector('#status');
-        const isLocalFile = window.location.protocol === 'file:';
+        const playBtn = document.querySelector('#playBtn');
+        const loopBtn = document.querySelector('#loopBtn');
+        const muteBtn = document.querySelector('#muteBtn');
+        const trackSelect = document.querySelector('#trackSelect');
+        const pitchSelect = document.querySelector('#pitchSelect');
+        const pitchDownBtn = document.querySelector('#pitchDownBtn');
+        const pitchUpBtn = document.querySelector('#pitchUpBtn');
+        const element = document.querySelector('#alphaTab');
+        const viewport = document.querySelector('#viewport');
+        const coverState = document.querySelector('#coverState');
 
-        function logStatus(msg) {
-            if (statusDiv) statusDiv.innerText = msg;
+        let isMuted = false;
+
+        // Populate Semitone Pitch Dropdown (-12 to +12)
+        const pitchLabels = {
+            '-12': '-12 (1 Oct Down)',
+            '-2': '-2 (Full Step Down)',
+            '-1': '-1 (Half Step Down)',
+            '0': '0 (Original)',
+            '1': '+1 (Half Step Up)',
+            '2': '+2 (Full Step Up)',
+            '12': '+12 (1 Oct Up)'
+        };
+
+        for (let i = -12; i <= 12; i++) {
+            const option = document.createElement('option');
+            option.value = i;
+            option.innerText = pitchLabels[String(i)] || (i > 0 ? `+${i}` : `${i}`);
+            if (i === 0) option.selected = true;
+            pitchSelect.appendChild(option);
         }
 
-        // AlphaTab Engine Initialization
         const api = new alphaTab.AlphaTabApi(element, {
             core: {
                 engine: 'svg',
-                useWorkers: !isLocalFile,
                 fontDirectory: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/font/'
             },
+            player: {
+                enablePlayer: true,
+                scrollElement: viewport,
+                scrollMode: 'continuous',
+                soundFont: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/soundfont/sonivox.sf2'
+            },
             display: {
-                layoutMode: alphaTab.LayoutMode.Page,
                 staveProfile: 'ScoreTab'
             },
             notation: {
                 rhythmMode: 'ShowWithBars'
-            },
-            player: {
-                playerMode: alphaTab.PlayerMode.EnabledAutomatic,
-                scrollOffsetY: -120,
-                outputMode: isLocalFile
-                    ? alphaTab.PlayerOutputMode.WebAudioScriptProcessor
-                    : alphaTab.PlayerOutputMode.WebAudioAudioWorklets,
-                soundFont: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/soundfont/sonivox.sf2'
             }
         });
 
-        // AlphaTex Templates
-        const templates = {
-            e_major: `\\title "E Major Scale - Open Geography"
-\\tempo 100
-.
-0.6.4 2.6 4.6 0.5 2.5 4.5 | 1.4 2.4 4.4 1.3 2.3 4.3 | 0.2 2.2 4.2 0.1 2.1 4.1 5.1`,
+        let pitchTimer = null;
 
-            c_major: `\\title "C Major Scale - Movable Shape"
-\\tempo 100
-.
-3.5.4 5.5 2.4 3.4 5.4 2.3 | 4.3 5.3`,
+        // Apply Semitone Pitch Shift cleanly (debounced + buffer flush)
+        function applyPitchShift(semitones) {
+            const clamped = Math.max(-12, Math.min(12, semitones));
+            pitchSelect.value = clamped;
 
-            zakk_riff: `\\title "Heavy Pentatonic Sequence"
-\\tempo 110
-.
-0.6.8 3.6 5.6 3.6 5.6{v} 0.6 3.6 | 5.6{ph} 3.6 0.6 3.5 5.5 0.6.4`
-        };
+            if (!api.score || !api.score.tracks) return;
 
-        // Scale Studio Toggle
-        const toggleStudioBtn = document.querySelector('#toggleStudioBtn');
-        const editorDrawer = document.querySelector('#editor-drawer');
-        let studioOpen = false;
+            const label = clamped === 0
+                ? 'Original Pitch (0)'
+                : `${clamped > 0 ? '+' : ''}${clamped} semitone${Math.abs(clamped) === 1 ? '' : 's'}`;
+            statusDiv.innerText = `🎸 Pitch: ${label} (syncing audio...)`;
 
-        toggleStudioBtn.addEventListener('click', () => {
-            studioOpen = !studioOpen;
-            editorDrawer.style.display = studioOpen ? 'flex' : 'none';
-            toggleStudioBtn.innerText = studioOpen ? '❌ Close Scale Studio' : '🎸 Open Scale Studio';
-            toggleStudioBtn.style.background = studioOpen ? '#444' : '#2E8B57';
-            if (studioOpen) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                logStatus('> STUDIO_OPEN: Pick a template or enter AlphaTex.');
-            }
+            // Wait 250ms in case you're clicking +/- multiple times
+            clearTimeout(pitchTimer);
+            pitchTimer = setTimeout(() => {
+                const wasPlaying = api.playerState === 1;
+                if (wasPlaying) api.pause();
+
+                // Skip MIDI drum channel (channel 9) without accidentally dropping guitar tracks
+                const pitchedTracks = api.score.tracks.filter(
+                    t => !(t.playbackInfo && t.playbackInfo.primaryChannel === 9)
+                );
+
+                api.changeTrackTranspositionPitch(pitchedTracks, clamped);
+                statusDiv.innerText = `🎸 Pitch shifted to: ${label}`;
+
+                // Resume cleanly after the synth buffer resets
+                if (wasPlaying) {
+                    setTimeout(() => api.play(), 100);
+                }
+            }, 250);
+        }
+
+        pitchSelect.addEventListener('change', (e) => {
+            applyPitchShift(parseInt(e.target.value, 10));
         });
 
-        // Load Template
-        const templateSelect = document.querySelector('#templateSelect');
-        const alphaTexInput = document.querySelector('#alphaTexInput');
-        templateSelect.addEventListener('change', (e) => {
-            const selected = e.target.value;
-            if (selected && templates[selected]) {
-                alphaTexInput.value = templates[selected];
-                logStatus(`> TEMPLATE_LOADED: ${selected} — rendering...`);
-                api.tex(templates[selected], [0]);
-            }
+        pitchDownBtn.addEventListener('click', () => {
+            applyPitchShift(parseInt(pitchSelect.value, 10) - 1);
         });
 
-        // Render Custom AlphaTex
-        document.querySelector('#renderTextBtn').addEventListener('click', () => {
-            const textContent = alphaTexInput.value.trim();
-            if (!textContent) {
-                logStatus('> ERROR: AlphaTex box is empty. Pick a template or type notes first.');
-                return;
-            }
-            logStatus('> COMPILING: Parsing AlphaTex geometry...');
-            try {
-                api.tex(textContent, [0]);
-            } catch (err) {
-                logStatus(`> COMPILER_ERROR: ${err.message}`);
-            }
+        pitchUpBtn.addEventListener('click', () => {
+            applyPitchShift(parseInt(pitchSelect.value, 10) + 1);
         });
 
-        // Audio State Variables
-        let isLooping = false;
-        let isMuted = false;
-
-        // Engine Event Listeners
-        api.soundFontLoaded.on(() => { logStatus('> SYSTEM_READY: SoundFont loaded.'); });
-        api.playerReady.on(() => { logStatus('> PLAYER_READY: Audio engine online.'); });
-        api.renderFinished.on(() => { logStatus('> RENDER_COMPLETE: Tab ready.'); });
-        api.error.on((e) => { logStatus(`> FATAL_ERROR: ${e.message}`); });
-
-        // Player Controls
-        const loopBtn = document.querySelector('#loopBtn');
-        const loopStartInput = document.querySelector('#loopStartBar');
-        const loopEndInput = document.querySelector('#loopEndBar');
-
-        document.querySelector('#playBtn').addEventListener('click', () => api.playPause());
-
-        window.addEventListener('keydown', (e) => {
-            if (e.code === 'Space' && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') {
-                e.preventDefault();
-                api.playPause();
-            }
-        });
-
+        // Loop Toggle Logic
         loopBtn.addEventListener('click', () => {
-            isLooping = !isLooping;
-            api.isLooping = isLooping;
-            loopBtn.innerText = isLooping ? '🔁 Loop: ON' : '🔁 Loop: OFF';
-            loopBtn.style.background = isLooping ? '#2E8B57' : '#1E90FF';
-        });
-
-        // Bar-Range Loop Controls
-        document.querySelector('#setLoopRangeBtn').addEventListener('click', () => {
-            const score = api.score;
-            if (!score || !score.masterBars.length) {
-                logStatus('> ERROR: Load a tab before setting a bar loop.');
-                return;
+            api.isLooping = !api.isLooping;
+            if (api.isLooping) {
+                loopBtn.classList.add('active-loop');
+                loopBtn.innerText = '🔁 Loop: ON';
+                statusDiv.innerText = 'Loop active! Click and drag on the sheet music to highlight a section to repeat.';
+            } else {
+                loopBtn.classList.remove('active-loop');
+                loopBtn.innerText = '🔁 Loop: OFF';
             }
-
-            const totalBars = score.masterBars.length;
-            const startNum = Math.max(1, Math.min(totalBars, parseInt(loopStartInput.value, 10) || 1));
-            const endNum = Math.max(startNum, Math.min(totalBars, parseInt(loopEndInput.value, 10) || startNum));
-
-            loopStartInput.value = startNum;
-            loopEndInput.value = endNum;
-
-            const startBar = score.masterBars[startNum - 1];
-            const endBar = score.masterBars[endNum - 1];
-
-            api.playbackRange = {
-                startTick: startBar.start,
-                endTick: endBar.start + endBar.calculateDuration()
-            };
-
-            isLooping = true;
-            api.isLooping = true;
-            loopBtn.innerText = '🔁 Loop: ON';
-            loopBtn.style.background = '#2E8B57';
-
-            logStatus(`> LOOP_SET: Bars ${startNum} to ${endNum} (of ${totalBars})`);
         });
 
-        document.querySelector('#clearLoopRangeBtn').addEventListener('click', () => {
-            api.playbackRange = null;
-            loopStartInput.value = '';
-            loopEndInput.value = '';
-            logStatus('> LOOP_CLEARED: Full track active.');
-        });
-
-        document.querySelector('#muteBtn').addEventListener('click', (e) => {
+        // Mute Toggle Logic (Targets the currently rendered track)
+        muteBtn.addEventListener('click', () => {
+            if (!api.score) return;
             isMuted = !isMuted;
-            api.masterVolume = isMuted ? 0 : 1;
-            e.target.innerText = isMuted ? '🔇 Mute: ON' : '🔇 Mute: OFF';
-            e.target.style.background = isMuted ? '#8b0000' : '#ff4444';
+            
+            api.changeTrackMute(api.tracks, isMuted);
+            
+            if (isMuted) {
+                muteBtn.classList.add('active-mute');
+                muteBtn.innerText = '🔇 Mute Screen: ON';
+            } else {
+                muteBtn.classList.remove('active-mute');
+                muteBtn.innerText = '🔇 Mute Screen: OFF';
+            }
         });
 
-        // Speed Control
-        const speedLabel = document.querySelector('#speedLabel');
-        document.querySelector('#speedSlider').addEventListener('input', (e) => {
-            const speed = parseFloat(e.target.value);
-            api.playbackSpeed = speed;
-            speedLabel.innerText = Math.round(speed * 100) + '%';
-        });
-
-        // Track Selector Populator
+        // Track Extractor & Dropdown Logic + Hide Cover Image
         api.scoreLoaded.on((score) => {
-            const trackSelect = document.querySelector('#trackSelect');
-            if (!trackSelect || !score.tracks || score.tracks.length === 0) return;
+            // Hide the cover image and switch viewport to white paper background
+            coverState.style.display = 'none';
+            viewport.classList.add('tab-loaded');
 
-            const currentTrackIndex = api.tracks.length > 0 ? api.tracks[0].index : 0;
             trackSelect.innerHTML = '';
             score.tracks.forEach((track, index) => {
                 const option = document.createElement('option');
                 option.value = index;
                 option.innerText = track.name || `Track ${index + 1}`;
-                if (index === currentTrackIndex) option.selected = true;
                 trackSelect.appendChild(option);
             });
-
-            // Reset bar loop bounds for the new song
-            const totalBars = score.masterBars ? score.masterBars.length : 1;
-            loopStartInput.max = totalBars;
-            loopEndInput.max = totalBars;
-            loopStartInput.value = '';
-            loopEndInput.value = '';
-            api.playbackRange = null;
-
-            logStatus(`> SCORE_LOADED: ${score.title || 'Untitled'} (${score.tracks.length} tracks, ${totalBars} bars)`);
+            
+            // Reset mute & pitch state when a new file loads
+            isMuted = false;
+            muteBtn.classList.remove('active-mute');
+            muteBtn.innerText = '🔇 Mute Screen: OFF';
+            pitchSelect.value = 0;
         });
 
-        document.querySelector('#trackSelect').addEventListener('change', (e) => {
-            const trackIndex = parseInt(e.target.value, 10);
-            const score = api.score;
-            if (score && score.tracks[trackIndex]) {
-                api.renderTracks([score.tracks[trackIndex]]);
-                logStatus(`> TRACK_SWITCH: Rendered [${score.tracks[trackIndex].name}]`);
+        // Switch Tracks cleanly
+        trackSelect.addEventListener('change', (e) => {
+            const selectedTrackIndex = parseInt(e.target.value, 10);
+            const trackToRender = api.score.tracks[selectedTrackIndex];
+            
+            api.changeTrackMute(api.score.tracks, false);
+            isMuted = false;
+            muteBtn.classList.remove('active-mute');
+            muteBtn.innerText = '🔇 Mute Screen: OFF';
+
+            api.renderTracks([trackToRender]);
+        });
+
+        // Standard Playback Controls
+        api.playerStateChanged.on((e) => {
+            if (e.state === 0) playBtn.innerText = '⏯ Play';
+            else if (e.state === 1) playBtn.innerText = '⏸ Pause';
+            else if (e.state === 2) playBtn.innerText = '⏯ Play';
+        });
+
+        api.soundFontLoaded.on(() => { statusDiv.innerText = '🔊 Audio Loaded! Engine armed.'; });
+        api.playerReady.on(() => { statusDiv.innerText = '✅ Player Engine fully synchronized with the tab.'; });
+        api.error.on((e) => { statusDiv.innerText = `System Error: ${e.message}`; });
+
+        playBtn.addEventListener('click', () => { api.playPause(); });
+
+        // Spacebar shortcut for Play/Pause
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+                e.preventDefault();
+                api.playPause();
             }
         });
+        
+        const speedSlider = document.querySelector('#speedSlider');
+        const speedValue = document.querySelector('#speedValue');
+        speedSlider.addEventListener('input', (e) => {
+            const percent = e.target.value;
+            speedValue.innerText = percent + '%';
+            api.playbackSpeed = percent / 100;
+        });
 
-        // File Loader
         document.querySelector('#fileInput').addEventListener('change', (e) => {
             if (e.target.files.length > 0) {
-                const file = e.target.files[0];
-                logStatus(`> DATA_FEED: Ingesting [${file.name}]...`);
-
+                statusDiv.innerText = 'Reading file...';
                 const reader = new FileReader();
-                const lowerName = file.name.toLowerCase();
-                const isTextFile = lowerName.endsWith('.tex') || lowerName.endsWith('.txt');
-
                 reader.onload = (event) => {
-                    try {
-                        if (isTextFile) {
-                            alphaTexInput.value = event.target.result;
-                            api.tex(event.target.result, [0]);
-                        } else {
-                            api.load(new Uint8Array(event.target.result));
-                        }
-                    } catch (err) {
-                        logStatus(`> INGESTION_ERROR: ${err.message}`);
-                    }
+                    const data = new Uint8Array(event.target.result);
+                    api.load(data);
                 };
-
-                if (isTextFile) {
-                    reader.readAsText(file);
-                } else {
-                    reader.readAsArrayBuffer(file);
-                }
+                reader.readAsArrayBuffer(e.target.files[0]);
             }
-        });
-
-        // File Exporter
-        document.querySelector('#saveFileBtn').addEventListener('click', () => {
-            const textContent = alphaTexInput.value;
-            if (!textContent.trim()) {
-                logStatus('> ERROR: No data to save. Text box is empty.');
-                return;
-            }
-
-            let fileName = "custom_tab.txt";
-            const titleMatch = textContent.match(/\\title\s+"([^"]+)"/);
-            if (titleMatch && titleMatch[1]) {
-                fileName = titleMatch[1].replace(/[^a-z0-9]/gi, '_').toLowerCase() + ".txt";
-            }
-
-            const blob = new Blob([textContent], { type: 'text/plain' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = fileName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(a.href);
-
-            logStatus(`> EXPORT_SUCCESS: Saved as ${fileName}`);
         });
     </script>
 </body>
